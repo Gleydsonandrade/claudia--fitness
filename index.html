@@ -4,9 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#43282B">
-<meta name="description" content="Claudia Fitness: moda fitness feminina do PP ao GG. Conjuntos, tops, blusas e shorts para treinar com conforto e estilo.">
+<meta name="description" content="Claudia Fitness: moda fitness feminina. Conjuntos, tops, blusas e shorts para treinar com conforto e estilo.">
 <title>Claudia Fitness | Moda fitness feminina</title>
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Josefin+Sans:wght@300;400&family=Jost:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css?v=29">
 </head>
 <body>
 
@@ -18,13 +21,20 @@
     <a href="#sobre">Sobre</a>
     <a href="#contato">Contato</a>
     <a href="#trocas">Trocas</a>
+    <a href="#favoritos" id="linkFavoritos" class="link-fav">Favoritos <span id="qtdFav" class="qtd-fav" hidden>0</span></a>
   </nav>
   <a href="#inicio" class="logo">
     <strong>Claudia Fitness</strong>
     <small>Moda fitness feminina</small>
   </a>
   <div class="acoes">
-    <button id="btnConta" class="btn-topo" type="button">Entrar</button>
+    <button id="btnBusca" class="btn-topo icone" type="button" aria-label="Pesquisar peças">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    </button>
+    <button id="btnConta" class="btn-topo conta" type="button" aria-label="Entrar na conta">
+      <svg class="ico-conta" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      <span id="txtConta">Entrar</span>
+    </button>
     <button id="btnCarrinho" class="btn-topo carrinho" type="button" aria-label="Abrir sacola">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
       <b id="qtdCarrinho">0</b>
@@ -39,9 +49,9 @@
     </div>
     <div class="hero-txt rev" style="--d:120ms">
       <span class="eyebrow">Nova coleção</span>
-      <h1>Feita para acompanhar o seu movimento.</h1>
-      <p>Conforto, estilo e confiança do PP ao GG.</p>
-      <a class="btn btn-cheio" href="#produtos">Conheça a coleção</a>
+      <h1>Movimento com <em>elegância</em>.</h1>
+      <p>Peças que valorizam o seu corpo, do treino ao dia a dia.</p>
+      <a class="btn btn-capa" href="#produtos">Conheça a coleção <svg width="16" height="10" viewBox="0 0 16 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 5h13M10 1l4 4-4 4"/></svg></a>
     </div>
   </section>
 
@@ -62,7 +72,7 @@
     <div class="beneficios-grid">
       <div class="benef rev">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.4 14.6 14.6 20.4a2 2 0 0 1-2.8 0L3 11.6V3h8.6l8.8 8.8a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
-        <div><strong>Do PP ao GG</strong><span>Grade completa de tamanhos</span></div>
+        <div><strong>Peças que combinam</strong><span>Monte seus looks com facilidade</span></div>
       </div>
       <div class="benef rev" style="--d:80ms">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -70,7 +80,7 @@
       </div>
       <div class="benef rev" style="--d:160ms">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-        <div><strong>Atendimento personalizado</strong><span>Seg a sex, 9h às 18h; sáb, 9h às 13h</span></div>
+        <div><strong>Atendimento personalizado</strong><span>Ajuda para escolher suas peças</span></div>
       </div>
       <div class="benef rev" style="--d:240ms">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/></svg>
@@ -82,14 +92,14 @@
   <section id="sobre" class="secao sobre rev">
     <span class="eyebrow">Nossa história</span>
     <h2>Sobre a Claudia Fitness</h2>
-    <p>A Claudia Fitness é uma marca de moda fitness feminina com conjuntos, blusas e shorts nos tamanhos PP, P, M, G e GG. As peças combinam entre si, para você montar o look de treino com facilidade e se sentir bem em cada movimento.</p>
+    <p>A Claudia Fitness é uma marca de moda fitness feminina com conjuntos, blusas e shorts. As peças combinam entre si, para você montar o look de treino com facilidade e se sentir bem em cada movimento.</p>
   </section>
 
   <section id="contato" class="secao contato rev">
     <h2>Fale com a gente</h2>
     <p>Dúvidas sobre tamanhos, prazos ou pedidos? Nossa equipe está pronta para ajudar.</p>
     <div class="botoes">
-      <a class="btn" id="linkContato" href="https://wa.me/5584981807021" target="_blank" rel="noopener noreferrer">Atendimento</a>
+      <a class="btn" id="linkContato" href="https://wa.me/558494293320" target="_blank" rel="noopener noreferrer">Atendimento</a>
       <a class="btn btn-claro" href="https://www.instagram.com/claudiamodafitness27/" target="_blank" rel="noopener noreferrer">Instagram</a>
     </div>
   </section>
@@ -99,7 +109,7 @@
   <div class="rodape-grid">
     <section class="rodape-marca">
       <p class="rodape-logo">Claudia Fitness</p>
-      <p>Moda fitness feminina do PP ao GG.</p>
+      <p>Moda fitness feminina.</p>
     </section>
     <section>
       <h3>Links rápidos</h3>
@@ -141,8 +151,7 @@
     <section>
       <h3>Atendimento</h3>
       <ul>
-        <li>WhatsApp: +55 84 98180-7021</li>
-        <li>Seg a sex, 9h às 18h; sáb, 9h às 13h.</li>
+        <li>WhatsApp: +55 84 9429-3320</li>
         <li>Instagram: <a href="https://www.instagram.com/claudiamodafitness27/" target="_blank" rel="noopener noreferrer">@claudiamodafitness27</a></li>
       </ul>
     </section>
@@ -176,7 +185,12 @@
     </div>
     <div class="zoom-info">
       <small id="zCat" class="zcat"></small>
-      <h2 id="zNome"></h2>
+      <div class="znome">
+        <h2 id="zNome"></h2>
+        <button id="zFav" class="fav fav-z" type="button" aria-pressed="false" aria-label="Favoritar">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>
+        </button>
+      </div>
       <span id="zPreco" class="zpreco"></span>
       <p class="zrot">Tamanho</p>
       <div id="zTam" class="tamanhos" role="radiogroup" aria-label="Tamanho"></div>
@@ -208,8 +222,25 @@
   <button id="btnGoogle" class="btn btn-claro btn-cheio" type="button">Entrar com Google</button>
 </dialog>
 
+<dialog id="dlgBusca" class="dlg busca" aria-label="Pesquisar peças">
+  <div class="busca-campo">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="qBusca" type="search" placeholder="O que você procura?" autocomplete="off" aria-label="Pesquisar peças">
+    <button id="fecharBusca" class="fechar" type="button" aria-label="Fechar">&times;</button>
+  </div>
+  <ul id="resBusca" class="res-busca"></ul>
+</dialog>
+
+<dialog id="dlgFav" class="dlg busca lista-fav" aria-labelledby="tituloFav">
+  <div class="busca-campo fav-topo">
+    <h2 id="tituloFav">Seus favoritos</h2>
+    <button id="fecharFav" class="fechar" type="button" aria-label="Fechar">&times;</button>
+  </div>
+  <ul id="listaFav" class="res-busca"></ul>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=22"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>
