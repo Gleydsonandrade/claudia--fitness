@@ -17,7 +17,7 @@ const firebaseConfig = {
   appId: "1:613004915926:web:e4636bcc3941b86e660577"
 };
 
-const WHATSAPP = "5584981807021";
+const WHATSAPP = "558494293320";
 const TAM = ["PP", "P", "M", "G", "GG"];
 
 /* ===== As peças da loja =====
@@ -44,7 +44,8 @@ const LINHAS = [
   { id: "linha-destaques", titulo: "Destaques", mostra: () => true },
   { id: "linha-conjuntos", titulo: "Conjuntos", mostra: (p) => p.cat === "Conjuntos" },
   { id: "linha-blusas",    titulo: "Blusas",    mostra: (p) => p.cat === "Blusas" },
-  { id: "linha-shorts",    titulo: "Shorts",    mostra: (p) => p.cat === "Shorts" }
+  { id: "linha-shorts",    titulo: "Shorts",    mostra: (p) => p.cat === "Shorts" },
+  { id: "linha-favoritos", titulo: "Seus favoritos", mostra: (p) => favs.includes(p.id) }
 ];
 
 /* se algum elemento não existir na página, usa um elemento vazio para o resto do código não parar */
@@ -53,6 +54,8 @@ const brl = (n) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const corDe = (p) => (CORES.includes(p.cor) ? p.cor : "rosa");
 const nomeAngulo = (p, i) => (Array.isArray(p.angulos) && p.angulos[i]) || ANGULOS[i] || "Foto " + (i + 1);
+const semAcento = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const CORACAO = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
 const qtdAngulos = (p) => (Array.isArray(p.fotos) && p.fotos.length ? p.fotos.length : 3);
 
 /* ---------- Efeito de entrada ao rolar a página ---------- */
@@ -98,11 +101,48 @@ function fotoHTML(p, i, comRotulo) {
   return `CF${rot}`;
 }
 
+/* ---------- Favoritos (cada conta tem os seus; sem login não há favoritos) ---------- */
+let favs = [];
+const chaveFavs = () => (user ? "cf_fav_" + user.uid : null);
+
+function carregarFavs() {
+  const chave = chaveFavs();
+  if (!chave) { favs = []; return; }
+  try {
+    const bruto = JSON.parse(localStorage.getItem(chave) || "[]");
+    favs = Array.isArray(bruto) ? bruto.filter((id) => PRODUTOS.some((p) => p.id === id)) : [];
+  } catch (e) { favs = []; }
+}
+
+function favBotao(id) {
+  const on = favs.includes(id);
+  return `<button type="button" class="fav" data-fav="${esc(id)}" aria-pressed="${on}" aria-label="${on ? "Remover dos favoritos" : "Favoritar"}">${CORACAO}</button>`;
+}
+
+function alternarFav(id) {
+  if (!user) {
+    if (dlgFav.open) dlgFav.close();
+    return abrirConta("entrar", "Entre na sua conta para salvar seus favoritos.");
+  }
+  const on = !favs.includes(id);
+  favs = on ? favs.concat(id) : favs.filter((x) => x !== id);
+  try { localStorage.setItem(chaveFavs(), JSON.stringify(favs)); } catch (e) {}
+  renderLinhas(true);
+  renderFavs();
+  const z = $("zFav");
+  if (zId === id) {
+    z.setAttribute("aria-pressed", String(on));
+    z.setAttribute("aria-label", on ? "Remover dos favoritos" : "Favoritar");
+  }
+  toast(on ? "Adicionado aos favoritos" : "Removido dos favoritos");
+}
+
 /* ---------- Catálogo em carrossel ---------- */
 function cardHTML(p) {
   return `
     <article class="card" data-id="${esc(p.id)}" tabindex="0" aria-label="${esc(p.nome)}, ${brl(p.preco)}">
       <div class="foto c-${corDe(p)}" aria-hidden="true">${fotoHTML(p, 0, false)}</div>
+      ${favBotao(p.id)}
       <div class="info">
         <h3>${esc(p.nome)}</h3>
         <span class="preco">${brl(p.preco)}</span>
@@ -110,17 +150,24 @@ function cardHTML(p) {
     </article>`;
 }
 
-function renderLinhas() {
+/* semEfeito = redesenha sem a animação de entrada e sem perder a posição dos carrosséis */
+function renderLinhas(semEfeito) {
+  const pos = {};
+  document.querySelectorAll(".linha").forEach((l) => { pos[l.id] = l.querySelector(".carrossel").scrollLeft; });
   $("linhas").innerHTML = LINHAS.map((l) => {
     const itens = PRODUTOS.filter(l.mostra);
     if (!itens.length) return "";
     return `
     <div class="linha" id="${esc(l.id)}">
-      <div class="linha-topo rev"><h2>${esc(l.titulo)}</h2><small>${itens.length} ${itens.length === 1 ? "peça" : "peças"}</small></div>
+      <div class="linha-topo rev${semEfeito ? " visivel" : ""}"><h2>${esc(l.titulo)}</h2><small>${itens.length} ${itens.length === 1 ? "peça" : "peças"}</small></div>
       <div class="carrossel">${itens.map(cardHTML).join("")}</div>
     </div>`;
   }).join("");
-  document.querySelectorAll(".carrossel").forEach(ativarCarrossel);
+  document.querySelectorAll(".linha").forEach((l) => {
+    const c = l.querySelector(".carrossel");
+    ativarCarrossel(c);
+    if (pos[l.id]) c.scrollLeft = pos[l.id];
+  });
 }
 
 /* arrastar com o mouse no PC (no celular o dedo já arrasta sozinho) */
@@ -157,6 +204,9 @@ function ativarCarrossel(c) {
 $("linhas").addEventListener("click", (e) => {
   const car = e.target.closest(".carrossel");
   if (car && car.dataset.arrastou) return;
+
+  const f = e.target.closest(".fav");
+  if (f) return alternarFav(f.dataset.fav);
 
   const card = e.target.closest(".card");
   if (card) abrirProduto(card.dataset.id, null);
@@ -196,6 +246,9 @@ function abrirProduto(id, tamanho) {
   irPara(0);
   $("zCat").textContent = p.cat;
   $("zNome").textContent = p.nome;
+  const fav = favs.includes(p.id);
+  $("zFav").setAttribute("aria-pressed", String(fav));
+  $("zFav").setAttribute("aria-label", fav ? "Remover dos favoritos" : "Favoritar");
   $("zPreco").textContent = brl(p.preco);
   $("zTam").innerHTML = p.t.map((t) =>
     `<label><input type="radio" name="z-tam" value="${esc(t)}" ${t === (tamanho || p.t[0]) ? "checked" : ""}><span>${esc(t)}</span></label>`
@@ -238,8 +291,96 @@ $("zAdd").addEventListener("click", () => {
   adicionar(p.id, r ? r.value : p.t[0]);
   dlgProduto.close();
 });
+$("zFav").addEventListener("click", () => { if (zId) alternarFav(zId); });
 $("fecharProduto").addEventListener("click", () => dlgProduto.close());
 dlgProduto.addEventListener("click", (e) => { if (e.target === dlgProduto) dlgProduto.close(); });
+
+/* ---------- Pesquisa ---------- */
+const dlgBusca = $("dlgBusca");
+
+function buscar() {
+  const termos = semAcento($("qBusca").value).split(/\s+/).filter(Boolean);
+  const achou = PRODUTOS.filter((p) => {
+    const txt = semAcento(p.nome + " " + p.cat);
+    return termos.every((t) => txt.includes(t));
+  });
+  $("resBusca").innerHTML = achou.length
+    ? achou.map((p) => `<li><button type="button" class="res" data-id="${esc(p.id)}">
+        <span class="foto c-${corDe(p)}" aria-hidden="true">${fotoHTML(p, 0, false)}</span>
+        <span><strong>${esc(p.nome)}</strong><small>${esc(p.cat)} · ${brl(p.preco)}</small></span>
+      </button></li>`).join("")
+    : '<li class="busca-vazio">Nenhuma peça encontrada. Tente outra palavra, como "conjunto" ou "short".</li>';
+}
+
+function abrirBusca() {
+  fecharMenu();
+  $("qBusca").value = "";
+  buscar();
+  if (!dlgBusca.open) dlgBusca.showModal();
+  $("qBusca").focus();
+}
+
+$("btnBusca").addEventListener("click", abrirBusca);
+$("qBusca").addEventListener("input", buscar);
+$("qBusca").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const primeiro = $("resBusca").querySelector(".res");
+  if (primeiro) primeiro.click();
+});
+$("resBusca").addEventListener("click", (e) => {
+  const r = e.target.closest(".res");
+  if (!r) return;
+  dlgBusca.close();
+  abrirProduto(r.dataset.id, null);
+});
+$("fecharBusca").addEventListener("click", () => dlgBusca.close());
+dlgBusca.addEventListener("click", (e) => { if (e.target === dlgBusca) dlgBusca.close(); });
+
+/* ---------- Aba de favoritos ---------- */
+const dlgFav = $("dlgFav");
+
+function renderFavs() {
+  const q = $("qtdFav");
+  q.textContent = favs.length;
+  q.hidden = !favs.length;
+  const lista = favs.map((id) => PRODUTOS.find((p) => p.id === id)).filter(Boolean);
+  if (!user) {
+    $("listaFav").innerHTML = '<li class="busca-vazio">Entre na sua conta para ver e salvar seus favoritos.<button type="button" class="btn btn-cheio" data-entrar>Entrar</button></li>';
+    return;
+  }
+  $("listaFav").innerHTML = lista.length
+    ? lista.map((p) => `<li class="fav-item">
+        <button type="button" class="res" data-id="${esc(p.id)}">
+          <span class="foto c-${corDe(p)}" aria-hidden="true">${fotoHTML(p, 0, false)}</span>
+          <span><strong>${esc(p.nome)}</strong><small>${esc(p.cat)} · ${brl(p.preco)}</small></span>
+        </button>
+        <button type="button" class="fav fav-lista" data-desfav="${esc(p.id)}" aria-pressed="true" aria-label="Remover ${esc(p.nome)} dos favoritos">${CORACAO}</button>
+      </li>`).join("")
+    : '<li class="busca-vazio">Você ainda não favoritou nenhuma peça.<br>Toque no coração das peças que você amar.<a class="btn btn-cheio" href="#produtos" data-ver>Ver coleção</a></li>';
+}
+
+$("linkFavoritos").addEventListener("click", (e) => {
+  e.preventDefault();
+  fecharMenu();
+  renderFavs();
+  if (!dlgFav.open) dlgFav.showModal();
+});
+$("listaFav").addEventListener("click", (e) => {
+  const tirar = e.target.closest("[data-desfav]");
+  if (tirar) return alternarFav(tirar.dataset.desfav);
+  if (e.target.closest("[data-ver]")) return dlgFav.close();
+  if (e.target.closest("[data-entrar]")) {
+    dlgFav.close();
+    return abrirConta("entrar", "Entre na sua conta para ver seus favoritos.");
+  }
+  const r = e.target.closest(".res");
+  if (!r) return;
+  dlgFav.close();
+  abrirProduto(r.dataset.id, null);
+});
+$("fecharFav").addEventListener("click", () => dlgFav.close());
+dlgFav.addEventListener("click", (e) => { if (e.target === dlgFav) dlgFav.close(); });
 
 /* ---------- Carrinho ---------- */
 let carrinho = [];
@@ -375,7 +516,8 @@ function abrirConta(m, msg) {
 
 function atualizarConta() {
   const b = $("btnConta");
-  b.textContent = user ? "Sair" : "Entrar";
+  $("txtConta").textContent = user ? "Sair" : "Entrar";
+  b.setAttribute("aria-label", user ? "Sair da conta" : "Entrar na conta");
   b.title = user ? "Conectada(o) como " + (user.displayName || user.email || "") : "";
 }
 
@@ -402,7 +544,9 @@ $("linkContato").href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURICompon
 /* ---------- Início da loja (roda antes do Firebase, assim as peças sempre aparecem) ---------- */
 $("ano").textContent = new Date().getFullYear();
 carregar();
+carregarFavs();
 renderLinhas();
+renderFavs();
 renderCarrinho();
 atualizarConta();
 revisar();
@@ -416,7 +560,13 @@ const fbPronto = (async () => {
     const a = await import(FB + "firebase-auth.js");
     F = a;
     auth = a.getAuth(app.initializeApp(firebaseConfig));
-    a.onAuthStateChanged(auth, (u) => { user = u; atualizarConta(); });
+    a.onAuthStateChanged(auth, (u) => {
+      user = u;
+      atualizarConta();
+      carregarFavs();
+      renderLinhas(true);
+      renderFavs();
+    });
   } catch (e) {}
 })();
 
