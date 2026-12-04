@@ -25,7 +25,7 @@ const TAM = ["PP", "P", "M", "G", "GG"];
    fotos: ["img/regata-frente.jpg", "img/regata-costas.jpg", "img/regata-lado.jpg"]
    Para dar nome a cada foto, use "angulos": ["Frente", "Costas", "Lateral"]
    Sem fotos, aparece o desenho "CF" com o nome do ângulo. */
-const PRODUTOS = [
+const PADRAO = [
   { id: "c1", nome: "Conjunto Top e Short Laranja", cat: "Conjuntos", preco: 139.9, cor: "rosa", t: TAM,
     fotos: ["img/conjunto-laranja-frente.jpg", "img/conjunto-laranja-top.jpg", "img/conjunto-laranja-short.jpg", "img/conjunto-laranja-detalhe.jpg"],
     angulos: ["Conjunto", "Top", "Short", "Detalhe"] },
@@ -36,17 +36,24 @@ const PRODUTOS = [
   { id: "p7", nome: "Short Bike Preto",         cat: "Shorts", preco: 69.9,  cor: "preto",  t: TAM },
   { id: "p8", nome: "Short Esportivo Branco",   cat: "Shorts", preco: 64.9,  cor: "branco", t: TAM }
 ];
+/* PRODUTOS = o que aparece na loja (vem do banco de dados; PADRAO só aparece se o banco ainda estiver vazio ou fora do ar) */
+let PRODUTOS = [], TODOS = [], doBanco = false, bancoOk = false, souAdmin = false, lojaPronta = false;
 const CORES = ["rosa", "preto", "branco"];
 const ANGULOS = ["Frente", "Costas", "Lateral", "Detalhe", "Look completo"];
 
-/* As fileiras de carrossel (a primeira mostra todas as peças) */
-const LINHAS = [
-  { id: "linha-destaques", titulo: "Destaques", mostra: () => true },
-  { id: "linha-conjuntos", titulo: "Conjuntos", mostra: (p) => p.cat === "Conjuntos" },
-  { id: "linha-blusas",    titulo: "Blusas",    mostra: (p) => p.cat === "Blusas" },
-  { id: "linha-shorts",    titulo: "Shorts",    mostra: (p) => p.cat === "Shorts" },
-  { id: "linha-favoritos", titulo: "Seus favoritos", mostra: (p) => favs.includes(p.id) }
-];
+/* As fileiras de carrossel: Destaques (todas as peças), uma por categoria e os favoritos */
+const slug = (s) => semAcento(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+function linhasLoja() {
+  const cats = [...new Set(PRODUTOS.map((p) => p.cat))];
+  return [{ id: "linha-destaques", titulo: "Destaques", mostra: () => true }]
+    .concat(cats.map((c) => ({ id: "linha-" + slug(c), titulo: c, mostra: (p) => p.cat === c })))
+    .concat([{ id: "linha-favoritos", titulo: "Seus favoritos", mostra: (p) => favs.includes(p.id) }]);
+}
+const hexOk = (h) => /^#[0-9a-fA-F]{6}$/.test(h);
+/* garante que toda peça vinda do banco tem os campos que a loja usa */
+const norm = (p) => ({ ...p, preco: Number(p.preco) || 0, cat: String(p.cat || "Peças"),
+  t: Array.isArray(p.t) && p.t.length ? p.t.map(String) : TAM,
+  cores: Array.isArray(p.cores) ? p.cores : [], fotos: Array.isArray(p.fotos) ? p.fotos : [] });
 
 /* se algum elemento não existir na página, usa um elemento vazio para o resto do código não parar */
 const $ = (id) => document.getElementById(id) || document.createElement("div");
@@ -152,9 +159,13 @@ function cardHTML(p) {
 
 /* semEfeito = redesenha sem a animação de entrada e sem perder a posição dos carrosséis */
 function renderLinhas(semEfeito) {
+  if (!PRODUTOS.length) {
+    $("linhas").innerHTML = '<p class="vazio">' + (lojaPronta ? "Novidades chegando em breve." : "Carregando as peças…") + "</p>";
+    return;
+  }
   const pos = {};
   document.querySelectorAll(".linha").forEach((l) => { pos[l.id] = l.querySelector(".carrossel").scrollLeft; });
-  $("linhas").innerHTML = LINHAS.map((l) => {
+  $("linhas").innerHTML = linhasLoja().map((l) => {
     const itens = PRODUTOS.filter(l.mostra);
     if (!itens.length) return "";
     return `
@@ -253,6 +264,12 @@ function abrirProduto(id, tamanho) {
   $("zTam").innerHTML = p.t.map((t) =>
     `<label><input type="radio" name="z-tam" value="${esc(t)}" ${t === (tamanho || p.t[0]) ? "checked" : ""}><span>${esc(t)}</span></label>`
   ).join("");
+  const cores = (p.cores || []).filter((c) => c && c.nome && hexOk(c.hex));
+  $("zCorBox").hidden = !cores.length;
+  $("zCor").innerHTML = cores.map((c, i) =>
+    `<label class="cor-op"><input type="radio" name="z-cor" value="${esc(c.nome)}" ${i === 0 ? "checked" : ""}><span style="background:${c.hex}" title="${esc(c.nome)}"></span></label>`
+  ).join("");
+  $("zCorNome").textContent = cores.length ? cores[0].nome : "";
   if (!dlgProduto.open) dlgProduto.showModal();
 }
 
@@ -288,10 +305,12 @@ $("zAdd").addEventListener("click", () => {
   const r = $("zTam").querySelector("input[type=radio]:checked");
   const p = PRODUTOS.find((x) => x.id === zId);
   if (!p) return;
-  adicionar(p.id, r ? r.value : p.t[0]);
+  const rc = $("zCor").querySelector("input[type=radio]:checked");
+  adicionar(p.id, r ? r.value : p.t[0], rc ? rc.value : "");
   dlgProduto.close();
 });
 $("zFav").addEventListener("click", () => { if (zId) alternarFav(zId); });
+$("zCor").addEventListener("change", (e) => { $("zCorNome").textContent = e.target.value; });
 $("fecharProduto").addEventListener("click", () => dlgProduto.close());
 dlgProduto.addEventListener("click", (e) => { if (e.target === dlgProduto) dlgProduto.close(); });
 
@@ -392,7 +411,9 @@ function carregar() {
     carrinho = bruto.map((i) => {
       const p = PRODUTOS.find((x) => x.id === i.id);
       const q = Math.floor(Number(i.q));
-      return p && p.t.includes(i.t) && q > 0 ? { id: p.id, t: i.t, q: Math.min(q, 10) } : null;
+      const temCor = p && p.cores && p.cores.length;
+      const okCor = !temCor || p.cores.some((c) => c.nome === i.c);
+      return p && p.t.includes(i.t) && okCor && q > 0 ? { id: p.id, t: i.t, c: temCor ? i.c : "", q: Math.min(q, 10) } : null;
     }).filter(Boolean);
   } catch (e) { carrinho = []; }
 }
@@ -402,10 +423,11 @@ function salvar() {
   renderCarrinho();
 }
 
-function adicionar(id, t) {
-  const i = carrinho.find((x) => x.id === id && x.t === t);
+function adicionar(id, t, c) {
+  c = c || "";
+  const i = carrinho.find((x) => x.id === id && x.t === t && (x.c || "") === c);
   if (i) i.q = Math.min(i.q + 1, 10);
-  else carrinho.push({ id: id, t: t, q: 1 });
+  else carrinho.push({ id: id, t: t, c: c, q: 1 });
   salvar();
   toast("Adicionado à sacola");
 }
@@ -423,7 +445,7 @@ function renderCarrinho() {
   ul.innerHTML = carrinho.map((i, n) => {
     const p = PRODUTOS.find((x) => x.id === i.id);
     return `<li>
-      <div><strong>${esc(p.nome)}</strong><br><small>Tamanho ${esc(i.t)} · ${brl(p.preco)}</small></div>
+      <div><strong>${esc(p.nome)}</strong><br><small>Tamanho ${esc(i.t)}${i.c ? " · " + esc(i.c) : ""} · ${brl(p.preco)}</small></div>
       <strong>${brl(p.preco * i.q)}</strong>
       <div class="qtd"><button type="button" data-d="${n}" aria-label="Diminuir">−</button><span>${i.q}</span><button type="button" data-u="${n}" aria-label="Aumentar">+</button></div>
       <button type="button" class="btn-link" data-r="${n}">Remover</button>
@@ -518,57 +540,144 @@ function atualizarConta() {
   const b = $("btnConta");
   $("txtConta").textContent = user ? "Sair" : "Entrar";
   b.setAttribute("aria-label", user ? "Sair da conta" : "Entrar na conta");
+  $("linkPainel").hidden = !souAdmin;
   b.title = user ? "Conectada(o) como " + (user.displayName || user.email || "") : "";
 }
 
-/* ---------- Finalizar pelo WhatsApp ---------- */
-$("btnFinalizar").addEventListener("click", () => {
+/* ---------- Finalizar: registra o pedido no banco de dados e abre o WhatsApp ---------- */
+$("btnFinalizar").addEventListener("click", async () => {
   if (!carrinho.length) return toast("Adicione ao menos uma peça");
   if (!user) {
     fecharCarrinho();
     abrirConta("entrar", "Entre na sua conta para finalizar o pedido.");
     return;
   }
-  const linhas = carrinho.map((i) => {
+  const btn = $("btnFinalizar");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const itens = carrinho.map((i) => {
     const p = PRODUTOS.find((x) => x.id === i.id);
-    return "• " + i.q + "x " + p.nome + " (tam. " + i.t + ") - " + brl(p.preco * i.q);
+    return { id: p.id, nome: p.nome, t: i.t, c: i.c || "", q: i.q, preco: p.preco };
   });
+  const total = totalCarrinho();
   const nome = (user.displayName || "").slice(0, 60);
-  const msg = "Olá! Quero finalizar meu pedido na Claudia Fitness.\n\nCliente: " + nome +
-    "\nE-mail: " + (user.email || "") + "\n\n" + linhas.join("\n") +
-    "\n\nTotal: " + brl(totalCarrinho()) + "\n\nComo faço o pagamento e qual o prazo de entrega?";
-  window.open("https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(msg), "_blank", "noopener,noreferrer");
+  const w = window.open("about:blank", "_blank"); /* abre já, senão o navegador bloqueia depois da espera */
+  let num = "";
+  if (db) {
+    try {
+      const id = await dbCriarPedido({ uid: user.uid, nome: nome, email: user.email || "", itens: itens, total: total, status: "novo" });
+      num = id.slice(0, 6).toUpperCase();
+      carrinho = [];
+      salvar();
+      fecharCarrinho();
+    } catch (e) {}
+  }
+  const linhas = itens.map((i) => "• " + i.q + "x " + i.nome + " (tam. " + i.t + (i.c ? ", cor " + i.c : "") + ") - " + brl(i.preco * i.q));
+  const msg = "Olá! Quero finalizar meu pedido na Claudia Fitness." + (num ? "\nPedido #" + num : "") +
+    "\n\nCliente: " + nome + "\nE-mail: " + (user.email || "") + "\n\n" + linhas.join("\n") +
+    "\n\nTotal: " + brl(total) + "\n\nComo faço o pagamento e qual o prazo de entrega?";
+  const url = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(msg);
+  btn.disabled = false;
+  if (w) { try { w.opener = null; } catch (e) {} w.location.href = url; } else location.href = url;
 });
 $("linkContato").href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent("Olá! Vim pelo site da Claudia Fitness.");
+$("wppFlutuante").href = $("linkContato").href;
 
-/* ---------- Início da loja (roda antes do Firebase, assim as peças sempre aparecem) ---------- */
+/* ---------- Loja: mostra as peças e refaz tudo quando elas mudam ---------- */
+function renderCats() {
+  const cats = [...new Set(PRODUTOS.map((p) => p.cat))];
+  $("categorias").hidden = !cats.length;
+  $("cats").innerHTML = cats.map((c, i) =>
+    `<a class="cat rev" href="#linha-${esc(slug(c))}" style="--d:${i * 80}ms"><span class="cat-arte" aria-hidden="true">CF</span><strong>${esc(c)}</strong></a>`).join("");
+}
+
+function aplicarProdutos(semEfeito) {
+  PRODUTOS = TODOS.filter((p) => p.ativo !== false);
+  carregar();
+  carregarFavs();
+  renderCats();
+  renderLinhas(semEfeito);
+  renderFavs();
+  renderCarrinho();
+  agendarRev();
+}
+
+/* ---------- Início da loja (roda antes do Firebase) ---------- */
 $("ano").textContent = new Date().getFullYear();
-carregar();
-carregarFavs();
-renderLinhas();
-renderFavs();
-renderCarrinho();
+if (location.protocol === "file:") { TODOS = PADRAO.map((p) => ({ ...p })); lojaPronta = true; }
+aplicarProdutos(false);
 atualizarConta();
 revisar();
 
 /* ---------- Firebase (carrega à parte; se falhar, a loja continua funcionando) ---------- */
 const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
+let fbApp = null, db = null, FS = null;
 const fbPronto = (async () => {
   try {
     if (location.protocol === "file:") return;
     const app = await import(FB + "firebase-app.js");
     const a = await import(FB + "firebase-auth.js");
     F = a;
-    auth = a.getAuth(app.initializeApp(firebaseConfig));
+    fbApp = app.initializeApp(firebaseConfig);
+    auth = a.getAuth(fbApp);
     a.onAuthStateChanged(auth, (u) => {
       user = u;
       atualizarConta();
       carregarFavs();
       renderLinhas(true);
       renderFavs();
+      verificarAdmin();
     });
   } catch (e) {}
 })();
+fbPronto.then(iniciarBanco);
+
+/* ---------- Banco de dados (Firestore). As regras de segurança ficam no arquivo firestore.rules ---------- */
+async function iniciarBanco() {
+  try {
+    if (location.protocol === "file:" || !fbApp) throw new Error("sem firebase");
+    FS = await import(FB + "firebase-firestore.js");
+    db = FS.getFirestore(fbApp);
+    const lista = await Promise.race([dbLerProdutos(), new Promise((_, r) => setTimeout(() => r(new Error("tempo")), 9000))]);
+    bancoOk = true;
+    if (lista.length) { TODOS = lista.map(norm).sort((x, y) => (x.ordem || 0) - (y.ordem || 0)); doBanco = true; }
+  } catch (e) {}
+  if (!doBanco) TODOS = PADRAO.map((p) => ({ ...p }));
+  lojaPronta = true;
+  aplicarProdutos(false);
+  verificarAdmin();
+}
+
+async function dbLerProdutos() {
+  const s = await FS.getDocs(FS.collection(db, "produtos"));
+  return s.docs.map((d) => ({ ...d.data(), id: d.id }));
+}
+const paraBanco = (p) => {
+  const o = { nome: p.nome, cat: p.cat, preco: p.preco, t: p.t, cores: p.cores || [], fotos: p.fotos || [],
+    ativo: p.ativo !== false, ordem: p.ordem || Date.now(), cor: p.cor || "rosa" };
+  if (p.angulos) o.angulos = p.angulos;
+  return o;
+};
+async function dbSalvarProduto(p) { await FS.setDoc(FS.doc(db, "produtos", p.id), paraBanco(p)); }
+async function dbExcluirProduto(id) { await FS.deleteDoc(FS.doc(db, "produtos", id)); }
+async function dbCriarPedido(d) {
+  const r = await FS.addDoc(FS.collection(db, "pedidos"), { ...d, criado: FS.serverTimestamp() });
+  return r.id;
+}
+async function dbLerPedidos() {
+  const s = await FS.getDocs(FS.query(FS.collection(db, "pedidos"), FS.orderBy("criado", "desc"), FS.limit(50)));
+  return s.docs.map((d) => ({ ...d.data(), id: d.id }));
+}
+async function dbStatusPedido(id, status) { await FS.updateDoc(FS.doc(db, "pedidos", id), { status: status }); }
+
+/* quem é a dona: a conta que tem um documento em "admins" com o seu ID (criado à mão no Firebase) */
+async function verificarAdmin() {
+  souAdmin = false;
+  if (user && db) {
+    try { souAdmin = (await FS.getDoc(FS.doc(db, "admins", user.uid))).exists(); } catch (e) {}
+  }
+  atualizarConta();
+}
 
 async function pronto() {
   await fbPronto;
@@ -662,5 +771,238 @@ $("btnEsqueci").addEventListener("click", async () => {
 $("btnConta").addEventListener("click", async () => {
   if (user && auth) { await F.signOut(auth); toast("Você saiu da conta."); }
   else abrirConta("entrar");
+});
+
+/* ---------- Painel da dona (a segurança de verdade está nas regras do Firebase, não aqui) ---------- */
+const dlgAdmin = $("dlgAdmin"), admEl = $("admConteudo");
+const STATUS = [["novo", "Novo"], ["confirmado", "Confirmado"], ["enviado", "Enviado"], ["entregue", "Entregue"], ["cancelado", "Cancelado"]];
+let adm = { aba: "produtos", ed: null };
+
+function admAviso(t) {
+  const a = $("admAviso");
+  a.textContent = t || "";
+  a.hidden = !t;
+}
+
+function abrirAdmin() {
+  if (!souAdmin) return;
+  adm = { aba: "produtos", ed: null };
+  admAviso("");
+  admRender();
+  if (!dlgAdmin.open) dlgAdmin.showModal();
+}
+
+function admRender() {
+  $("abaProdutos").setAttribute("aria-selected", String(adm.aba === "produtos"));
+  $("abaPedidos").setAttribute("aria-selected", String(adm.aba === "pedidos"));
+  if (!souAdmin) { admEl.innerHTML = '<p class="aviso">Acesso restrito à dona da loja.</p>'; return; }
+  if (adm.aba === "pedidos") return;
+  admEl.innerHTML = adm.ed ? admFormHTML() : admListaHTML();
+}
+
+function admListaHTML() {
+  if (!doBanco) {
+    return '<p class="aviso">' + (bancoOk
+      ? "Sua loja ainda mostra peças de exemplo. Importe-as para editar (e excluir as que não quiser) ou cadastre sua primeira peça: os exemplos saem da loja."
+      : "Sem conexão com o banco de dados. Recarregue a página.") + "</p>" +
+      (bancoOk ? '<div class="adm-topo"><button type="button" class="btn" data-novo>Nova peça</button><button type="button" class="btn btn-claro" data-importar>Importar exemplos</button></div>' : "");
+  }
+  return '<div class="adm-topo"><button type="button" class="btn" data-novo>Nova peça</button></div><ul class="adm-lista">' +
+    TODOS.map((p) => `<li class="adm-item" data-id="${esc(p.id)}">
+      <span class="foto c-${corDe(p)} adm-foto" aria-hidden="true">${fotoHTML(p, 0, false)}</span>
+      <span class="adm-nome"><strong>${esc(p.nome)}</strong><small>${esc(p.cat)}${p.ativo === false ? " · oculta" : ""}</small></span>
+      <span class="adm-preco"><input type="number" min="0" step="0.01" inputmode="decimal" value="${esc(p.preco)}" aria-label="Preço de ${esc(p.nome)}" data-preco><button type="button" class="btn btn-claro" data-salvarpreco>Salvar preço</button></span>
+      <span class="adm-acoes"><button type="button" class="btn-link" data-editar>Editar</button><button type="button" class="btn-link" data-excluir>Excluir</button></span>
+    </li>`).join("") + "</ul>";
+}
+
+function admFormHTML() {
+  const e = adm.ed;
+  const cats = [...new Set(["Conjuntos", "Blusas", "Shorts"].concat(TODOS.map((p) => p.cat)))];
+  const tams = [...new Set(TAM.concat(e.t))];
+  return `<form id="admForm" class="adm-form" novalidate>
+    <label for="admNome">Nome da peça</label>
+    <input id="admNome" type="text" maxlength="80" value="${esc(e.nome)}" data-f="nome">
+    <label for="admCat">Categoria</label>
+    <input id="admCat" type="text" maxlength="30" list="admCats" value="${esc(e.cat)}" data-f="cat">
+    <datalist id="admCats">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
+    <label for="admPreco">Preço (R$)</label>
+    <input id="admPreco" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(e.preco)}" data-f="preco">
+    <p class="zrot">Tamanhos</p>
+    <div class="tamanhos">${tams.map((t) => `<label><input type="checkbox" value="${esc(t)}" data-tam ${e.t.includes(t) ? "checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div>
+    <div class="adm-linha"><input type="text" id="admNovoTam" maxlength="8" placeholder="Outro tamanho (ex.: 38)" aria-label="Outro tamanho"><button type="button" class="btn btn-claro" data-addtam>Adicionar</button></div>
+    <p class="zrot">Cores (opcional)</p>
+    ${e.cores.map((c, i) => `<div class="adm-cor"><input type="color" value="${hexOk(c.hex) ? c.hex : "#cccccc"}" data-cor-hex="${i}" aria-label="Escolher a cor"><input type="text" maxlength="24" value="${esc(c.nome)}" placeholder="Nome da cor" data-cor-nome="${i}" aria-label="Nome da cor"><button type="button" class="btn-link" data-rmcor="${i}">Remover</button></div>`).join("")}
+    <div><button type="button" class="btn btn-claro" data-addcor>Adicionar cor</button></div>
+    <p class="zrot">Fotos (a primeira é a capa)</p>
+    <div class="adm-fotos">${e.fotos.map((f, i) => `<div class="adm-foto-item"><img src="${esc(f)}" alt="Foto ${i + 1}"><div><button type="button" data-capa="${i}" ${i === 0 ? "hidden" : ""}>Capa</button><button type="button" data-rmfoto="${i}" aria-label="Remover foto ${i + 1}">&times;</button></div></div>`).join("")}</div>
+    <label class="btn btn-claro adm-up">Adicionar fotos<input type="file" accept="image/*" multiple id="admFotos" hidden></label>
+    <label class="adm-check"><input type="checkbox" data-f="ativo" ${e.ativo ? "checked" : ""}> Visível na loja</label>
+    <div class="adm-fim"><button class="btn" type="submit" id="admSalvar">Salvar peça</button><button class="btn btn-claro" type="button" data-cancelar>Cancelar</button></div>
+  </form>`;
+}
+
+/* reduz a foto para caber no banco de dados (máx. 900 px) */
+function comprimir(file) {
+  return new Promise((ok, erro) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 900 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      ok(c.toDataURL("image/jpeg", 0.78));
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); erro(new Error("foto")); };
+    img.src = u;
+  });
+}
+
+async function admSalvar() {
+  const e = adm.ed;
+  const nome = e.nome.trim(), cat = e.cat.trim(), preco = Number(String(e.preco).replace(",", "."));
+  if (nome.length < 2) return admAviso("Digite o nome da peça.");
+  if (!cat) return admAviso("Digite a categoria.");
+  if (!isFinite(preco) || preco <= 0 || preco > 100000) return admAviso("Digite um preço válido.");
+  if (!e.t.length) return admAviso("Escolha ao menos um tamanho.");
+  const nomes = e.cores.map((c) => c.nome.trim().toLowerCase());
+  if (nomes.some((n) => !n) || new Set(nomes).size !== nomes.length) return admAviso("Dê um nome diferente para cada cor.");
+  if (e.fotos.join("").length > 900000) return admAviso("As fotos ficaram pesadas. Remova algumas.");
+  const p = { id: e.id || "p" + Date.now().toString(36), nome: nome, cat: cat, preco: Math.round(preco * 100) / 100, t: e.t,
+    cores: e.cores.map((c) => ({ nome: c.nome.trim(), hex: c.hex })), fotos: e.fotos, ativo: e.ativo,
+    ordem: e.ordem || Date.now(), cor: e.cor || "rosa" };
+  if (e.angulos && JSON.stringify(e.fotos) === e.fotosOrig) p.angulos = e.angulos;
+  const btn = $("admSalvar");
+  btn.disabled = true;
+  try {
+    await dbSalvarProduto(p);
+    if (!doBanco) TODOS = [];
+    const i = TODOS.findIndex((x) => x.id === p.id);
+    if (i >= 0) TODOS[i] = p; else TODOS.push(p);
+    doBanco = true;
+    adm.ed = null;
+    aplicarProdutos(true);
+    admRender();
+    admAviso("Peça salva.");
+  } catch (err) {
+    btn.disabled = false;
+    admAviso("Não foi possível salvar. Confira sua conexão e as regras do banco de dados.");
+  }
+}
+
+async function admCarregarPedidos() {
+  admEl.innerHTML = '<p class="vazio">Carregando pedidos…</p>';
+  try {
+    const ped = await dbLerPedidos();
+    admEl.innerHTML = ped.length ? '<ul class="adm-lista">' + ped.map((o) => `<li class="adm-ped" data-id="${esc(o.id)}">
+      <div><strong>#${esc(o.id.slice(0, 6).toUpperCase())}</strong> · ${esc(o.criado && o.criado.toDate ? o.criado.toDate().toLocaleString("pt-BR") : "")}</div>
+      <div>${esc(o.nome || "")} · ${esc(o.email || "")}</div>
+      <ul>${(o.itens || []).map((i) => `<li>${esc(i.q)}x ${esc(i.nome)} (${esc(i.t)}${i.c ? ", " + esc(i.c) : ""})</li>`).join("")}</ul>
+      <div><strong>${brl(Number(o.total) || 0)}</strong><select data-status aria-label="Situação do pedido">${STATUS.map((s) => `<option value="${s[0]}" ${o.status === s[0] ? "selected" : ""}>${s[1]}</option>`).join("")}</select></div>
+    </li>`).join("") + "</ul>" : '<p class="busca-vazio">Nenhum pedido ainda.</p>';
+  } catch (e) {
+    admEl.innerHTML = '<p class="aviso">Não foi possível carregar os pedidos. Confira as regras do banco de dados.</p>';
+  }
+}
+
+$("linkPainel").addEventListener("click", (e) => { e.preventDefault(); fecharMenu(); abrirAdmin(); });
+$("fecharAdmin").addEventListener("click", () => dlgAdmin.close());
+$("abaProdutos").addEventListener("click", () => { adm.aba = "produtos"; adm.ed = null; admAviso(""); admRender(); });
+$("abaPedidos").addEventListener("click", () => { adm.aba = "pedidos"; adm.ed = null; admAviso(""); admRender(); admCarregarPedidos(); });
+
+admEl.addEventListener("input", (e) => {
+  const t = e.target, ed = adm.ed;
+  if (!ed) return;
+  if (t.dataset.f === "ativo") ed.ativo = t.checked;
+  else if (t.dataset.f) ed[t.dataset.f] = t.value;
+  else if (t.dataset.corNome !== undefined) ed.cores[+t.dataset.corNome].nome = t.value;
+  else if (t.dataset.corHex !== undefined) ed.cores[+t.dataset.corHex].hex = t.value;
+  else if (t.dataset.tam !== undefined) ed.t = [...admEl.querySelectorAll("[data-tam]:checked")].map((x) => x.value);
+});
+
+admEl.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.dataset.status !== undefined) {
+    try { await dbStatusPedido(t.closest("[data-id]").dataset.id, t.value); admAviso("Situação do pedido atualizada."); }
+    catch (err) { admAviso("Não foi possível atualizar o pedido."); }
+  }
+  if (t.id === "admFotos" && adm.ed) {
+    const arq = [...t.files], lim = 8 - adm.ed.fotos.length;
+    if (!arq.length) return;
+    admAviso("Preparando as fotos…");
+    for (const f of arq.slice(0, lim)) { try { adm.ed.fotos.push(await comprimir(f)); } catch (x) {} }
+    admRender();
+    admAviso(arq.length > lim ? "Limite de 8 fotos por peça." : "");
+  }
+});
+
+admEl.addEventListener("submit", (e) => { e.preventDefault(); if (adm.ed) admSalvar(); });
+
+admEl.addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || !souAdmin) return;
+  const d = b.dataset, li = b.closest("[data-id]"), ed = adm.ed;
+  const p = li ? TODOS.find((x) => x.id === li.dataset.id) : null;
+  admAviso("");
+  if (d.novo !== undefined) { adm.ed = { id: null, nome: "", cat: "", preco: "", t: ["PP", "P", "M", "G", "GG"], cores: [], fotos: [], ativo: true }; return admRender(); }
+  if (d.editar !== undefined && p) {
+    adm.ed = { ...JSON.parse(JSON.stringify(p)), preco: String(p.preco), fotosOrig: JSON.stringify(p.fotos || []) };
+    adm.ed.cores = adm.ed.cores || [];
+    adm.ed.fotos = adm.ed.fotos || [];
+    adm.ed.ativo = p.ativo !== false;
+    return admRender();
+  }
+  if (d.cancelar !== undefined) { adm.ed = null; return admRender(); }
+  if (d.salvarpreco !== undefined && p) {
+    const v = Number(li.querySelector("[data-preco]").value);
+    if (!isFinite(v) || v <= 0 || v > 100000) return admAviso("Digite um preço válido.");
+    try {
+      const novo = { ...p, preco: Math.round(v * 100) / 100 };
+      await dbSalvarProduto(novo);
+      TODOS[TODOS.indexOf(p)] = novo;
+      aplicarProdutos(true);
+      admRender();
+      admAviso("Preço salvo.");
+    } catch (err) { admAviso("Não foi possível salvar o preço."); }
+    return;
+  }
+  if (d.excluir !== undefined && p) {
+    if (TODOS.length < 2) return admAviso("Deixe ao menos uma peça cadastrada. Para esconder, desmarque \"Visível na loja\".");
+    if (!confirm("Excluir \"" + p.nome + "\" da loja?")) return;
+    try {
+      await dbExcluirProduto(p.id);
+      TODOS = TODOS.filter((x) => x !== p);
+      aplicarProdutos(true);
+      admRender();
+      admAviso("Peça excluída.");
+    } catch (err) { admAviso("Não foi possível excluir."); }
+    return;
+  }
+  if (d.importar !== undefined) {
+    try {
+      await Promise.all(PADRAO.map((x, n) => dbSalvarProduto({ ...x, ordem: n + 1 })));
+      TODOS = PADRAO.map((x, n) => ({ ...x, ordem: n + 1 }));
+      doBanco = true;
+      aplicarProdutos(true);
+      admRender();
+      admAviso("Peças importadas. Agora você pode editar ou excluir.");
+    } catch (err) { admAviso("Não foi possível importar. Confira as regras do banco de dados."); }
+    return;
+  }
+  if (!ed) return;
+  if (d.addtam !== undefined) {
+    const v = $("admNovoTam").value.trim().toUpperCase();
+    if (v && !ed.t.includes(v)) ed.t.push(v);
+    return admRender();
+  }
+  if (d.addcor !== undefined) { ed.cores.push({ nome: "", hex: "#c8a98f" }); return admRender(); }
+  if (d.rmcor !== undefined) { ed.cores.splice(+d.rmcor, 1); return admRender(); }
+  if (d.capa !== undefined) { ed.fotos.unshift(ed.fotos.splice(+d.capa, 1)[0]); return admRender(); }
+  if (d.rmfoto !== undefined) { ed.fotos.splice(+d.rmfoto, 1); return admRender(); }
 });
 // fim
