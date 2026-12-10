@@ -49,7 +49,7 @@ const ANGULOS = ["Frente", "Costas", "Lateral", "Detalhe", "Look completo"];
 /* As fileiras de carrossel: Destaques (todas as peças), uma por categoria e os favoritos */
 const slug = (s) => semAcento(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /* CATS = lista de categorias escolhida pela dona no painel (null = ainda não escolheu: usa as categorias das peças) */
-let CATS = null;
+let CATS = null, CATFOTOS = {};
 const mesmaCat = (a, b) => semAcento(a).trim() === semAcento(b).trim();
 function catsLoja() {
   const base = Array.isArray(CATS) ? CATS : PRODUTOS.filter((p) => !ehKids(p)).map((p) => p.cat);
@@ -203,14 +203,15 @@ function desenharLinhas(el, defs, semEfeito) {
 function renderLinhas(semEfeito) {
   if (!PRODUTOS.length) {
     $("linhas").innerHTML = '<p class="vazio">' + (lojaPronta ? "Novidades chegando em breve." : "Carregando as peças…") + "</p>";
-    $("infantil").hidden = $("linkInfantil").hidden = true;
-    $("linhasKids").innerHTML = "";
+    $("infantil").hidden = $("linkInfantil").hidden = false;
+    $("linhasKids").innerHTML = '<p class="vazio">' + (lojaPronta ? "Novidades para as pequenas chegando em breve." : "Carregando as peças…") + "</p>";
     return;
   }
   desenharLinhas($("linhas"), linhasLoja(), semEfeito);
   const k = linhasKids();
-  $("infantil").hidden = $("linkInfantil").hidden = !k.length;
+  $("infantil").hidden = $("linkInfantil").hidden = false;
   desenharLinhas($("linhasKids"), k, semEfeito);
+  if (!k.length) $("linhasKids").innerHTML = '<p class="vazio">Novidades para as pequenas chegando em breve.</p>';
 }
 
 /* arrastar com o mouse no PC (no celular o dedo já arrasta sozinho) */
@@ -623,7 +624,7 @@ function renderCats() {
   const cats = catsComPeca();
   $("categorias").hidden = !cats.length;
   $("cats").innerHTML = cats.map((c, i) =>
-    `<a class="cat rev" href="#linha-${esc(slug(c))}" style="--d:${i * 80}ms"><span class="cat-arte" aria-hidden="true">CF</span><strong>${esc(c)}</strong></a>`).join("");
+    `<a class="cat rev" href="#linha-${esc(slug(c))}" style="--d:${i * 80}ms"><span class="cat-arte" aria-hidden="true">${CATFOTOS[slug(c)] ? `<img src="${esc(CATFOTOS[slug(c)])}" alt="" loading="lazy">` : "CF"}</span><strong>${esc(c)}</strong></a>`).join("");
 }
 
 function aplicarProdutos(semEfeito) {
@@ -678,6 +679,7 @@ async function iniciarBanco() {
     try {
       const cfg = await FS.getDoc(FS.doc(db, "config", "loja"));
       if (cfg.exists() && Array.isArray(cfg.data().categorias)) CATS = cfg.data().categorias.map(String);
+      if (cfg.exists() && cfg.data().fotos && typeof cfg.data().fotos === "object") CATFOTOS = { ...cfg.data().fotos };
     } catch (e) {}
     if (lista.length) { TODOS = lista.map(norm).sort((x, y) => (x.ordem || 0) - (y.ordem || 0)); doBanco = true; }
   } catch (e) {}
@@ -698,7 +700,7 @@ const paraBanco = (p) => {
   return o;
 };
 async function dbSalvarProduto(p) { await FS.setDoc(FS.doc(db, "produtos", p.id), paraBanco(p)); }
-async function dbSalvarCats(lista) { await FS.setDoc(FS.doc(db, "config", "loja"), { categorias: lista }); }
+async function dbSalvarCats(lista, fotos) { await FS.setDoc(FS.doc(db, "config", "loja"), { categorias: lista, fotos: fotos || CATFOTOS }); }
 async function dbExcluirProduto(id) { await FS.deleteDoc(FS.doc(db, "produtos", id)); }
 async function dbCriarPedido(d) {
   const r = await FS.addDoc(FS.collection(db, "pedidos"), { ...d, criado: FS.serverTimestamp() });
@@ -860,20 +862,23 @@ function admListaHTML() {
 
 function admCatsHTML() {
   const l = catsLoja();
-  return '<p class="aviso">Estas são as seções de "Compre por categoria" da moda fitness. Cada seção aparece na loja quando tem ao menos uma peça. A moda infantil tem uma seção própria (escolha "Moda infantil feminina" ao cadastrar a peça).</p>' +
+  return '<p class="aviso">Estas são as seções de "Compre por categoria" da moda fitness. Você pode colocar uma foto em cada uma. Cada seção aparece na loja quando tem ao menos uma peça. A moda infantil tem uma seção própria (escolha "Moda infantil feminina" ao cadastrar a peça).</p>' +
     '<div class="adm-linha"><input type="text" id="admNovaCat" maxlength="30" placeholder="Nova categoria" aria-label="Nova categoria"><button type="button" class="btn btn-claro" data-catadd>Adicionar</button></div>' +
     (l.length ? '<ul class="adm-lista adm-cats">' + l.map((c, i) => {
       const n = TODOS.filter((p) => !ehKids(p) && mesmaCat(p.cat, c)).length;
-      return `<li class="adm-cat"><span class="adm-nome"><strong>${esc(c)}</strong><small>${n} ${n === 1 ? "peça" : "peças"}</small></span>
-        <span class="adm-acoes"><button type="button" class="btn-link" data-catup="${i}" aria-label="Subir ${esc(c)}" ${i === 0 ? "disabled" : ""}>&uarr;</button><button type="button" class="btn-link" data-catdown="${i}" aria-label="Descer ${esc(c)}" ${i === l.length - 1 ? "disabled" : ""}>&darr;</button><button type="button" class="btn-link" data-catrm="${i}">Remover</button></span></li>`;
+      const ft = CATFOTOS[slug(c)];
+      return `<li class="adm-cat"><span class="adm-cat-foto">${ft ? `<img src="${esc(ft)}" alt="">` : "CF"}</span><span class="adm-nome"><strong>${esc(c)}</strong><small>${n} ${n === 1 ? "peça" : "peças"}</small></span>
+        <span class="adm-acoes"><label class="btn-link adm-catfoto">${ft ? "Trocar foto" : "Adicionar foto"}<input type="file" accept="image/*" data-catfoto="${i}" hidden></label>${ft ? `<button type="button" class="btn-link" data-catfotorm="${i}">Tirar foto</button>` : ""}<button type="button" class="btn-link" data-catup="${i}" aria-label="Subir ${esc(c)}" ${i === 0 ? "disabled" : ""}>&uarr;</button><button type="button" class="btn-link" data-catdown="${i}" aria-label="Descer ${esc(c)}" ${i === l.length - 1 ? "disabled" : ""}>&darr;</button><button type="button" class="btn-link" data-catrm="${i}">Remover</button></span></li>`;
     }).join("") + "</ul>" : '<p class="busca-vazio">Nenhuma categoria. Adicione a primeira.</p>');
 }
 
-async function admSalvarCats(lista, msg) {
+async function admSalvarCats(lista, msg, fotos) {
   try {
     if (!db) throw new Error("sem banco");
-    await dbSalvarCats(lista);
+    fotos = fotos || CATFOTOS;
+    await dbSalvarCats(lista, fotos);
     CATS = lista;
+    CATFOTOS = fotos;
     aplicarProdutos(true);
     admRender();
     admAviso(msg);
@@ -920,11 +925,11 @@ function admFormHTML() {
 }
 
 /* reduz a foto para caber no banco de dados (máx. 900 px) */
-function comprimir(file) {
+function comprimir(file, max, q) {
   return new Promise((ok, erro) => {
     const img = new Image(), u = URL.createObjectURL(file);
     img.onload = () => {
-      const k = Math.min(1, 900 / Math.max(img.width, img.height));
+      const k = Math.min(1, (max || 900) / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * k);
       c.height = Math.round(img.height * k);
@@ -933,7 +938,7 @@ function comprimir(file) {
       g.fillRect(0, 0, c.width, c.height);
       g.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(u);
-      ok(c.toDataURL("image/jpeg", 0.78));
+      ok(c.toDataURL("image/jpeg", q || 0.78));
     };
     img.onerror = () => { URL.revokeObjectURL(u); erro(new Error("foto")); };
     img.src = u;
@@ -1009,6 +1014,15 @@ admEl.addEventListener("input", (e) => {
 
 admEl.addEventListener("change", async (e) => {
   const t = e.target;
+  if (t.dataset.catfoto !== undefined) {
+    const f = t.files[0], l = catsLoja(), c = l[+t.dataset.catfoto];
+    if (!f || c === undefined) return;
+    admAviso("Preparando a foto…");
+    try {
+      const url = await comprimir(f, 500, 0.75);
+      return admSalvarCats(l, "Foto da categoria salva.", { ...CATFOTOS, [slug(c)]: url });
+    } catch (x) { return admAviso("Não foi possível usar esta foto."); }
+  }
   if (t.dataset.f === "linha" && adm.ed) { adm.ed.linha = t.value; return admRender(); }
   if (t.dataset.status !== undefined) {
     try { await dbStatusPedido(t.closest("[data-id]").dataset.id, t.value); admAviso("Situação do pedido atualizada."); }
@@ -1043,12 +1057,20 @@ admEl.addEventListener("click", async (e) => {
     [l[i], l[k]] = [l[k], l[i]];
     return admSalvarCats(l, "Ordem atualizada.");
   }
+  if (d.catfotorm !== undefined) {
+    const l = catsLoja(), c = l[+d.catfotorm], f = { ...CATFOTOS };
+    if (c === undefined) return;
+    delete f[slug(c)];
+    return admSalvarCats(l, "Foto removida.", f);
+  }
   if (d.catrm !== undefined) {
     const l = catsLoja(), c = l[+d.catrm];
     if (c === undefined) return;
     const n = TODOS.filter((p) => !ehKids(p) && mesmaCat(p.cat, c)).length;
     if (!confirm("Remover a seção \"" + c + "\"?" + (n ? " As " + n + " peça(s) continuam na loja, em Destaques." : ""))) return;
-    return admSalvarCats(l.filter((_, i) => i !== +d.catrm), "Categoria removida.");
+    const f = { ...CATFOTOS };
+    delete f[slug(c)];
+    return admSalvarCats(l.filter((_, i) => i !== +d.catrm), "Categoria removida.", f);
   }
   if (d.novo !== undefined) { adm.ed = { id: null, nome: "", cat: "", linha: "fitness", preco: "", t: ["PP", "P", "M", "G", "GG"], cores: [], fotos: [], ativo: true }; return admRender(); }
   if (d.editar !== undefined && p) {
