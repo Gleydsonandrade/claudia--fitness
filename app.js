@@ -34,8 +34,13 @@ const PADRAO = [
   { id: "p3", nome: "Blusa Manga Longa Branca", cat: "Blusas", preco: 89.9,  cor: "branco", t: TAM },
   { id: "p6", nome: "Short Cintura Alta Rosa",  cat: "Shorts", preco: 79.9,  cor: "rosa",   t: TAM },
   { id: "p7", nome: "Short Bike Preto",         cat: "Shorts", preco: 69.9,  cor: "preto",  t: TAM },
-  { id: "p8", nome: "Short Esportivo Branco",   cat: "Shorts", preco: 64.9,  cor: "branco", t: TAM }
+  { id: "p8", nome: "Short Esportivo Branco",   cat: "Shorts", preco: 64.9,  cor: "branco", t: TAM },
+  /* moda infantil (linha: "infantil" aparece na seção "Moda infantil") */
+  { id: "k1", nome: "Vestido Infantil Floral",  cat: "Vestidos",  linha: "infantil", preco: 79.9, cor: "rosa",   t: ["2", "4", "6", "8", "10"] },
+  { id: "k2", nome: "Conjunto Infantil Blusa e Short", cat: "Conjuntos", linha: "infantil", preco: 89.9, cor: "branco", t: ["2", "4", "6", "8", "10"] },
+  { id: "k3", nome: "Macacão Infantil Rosa",    cat: "Macacões", linha: "infantil", preco: 99.9, cor: "rosa", t: ["2", "4", "6", "8", "10"] }
 ];
+const ehKids = (p) => p.linha === "infantil";
 /* PRODUTOS = o que aparece na loja (vem do banco de dados; PADRAO só aparece se o banco ainda estiver vazio ou fora do ar) */
 let PRODUTOS = [], TODOS = [], doBanco = false, bancoOk = false, souAdmin = false, lojaPronta = false;
 const CORES = ["rosa", "preto", "branco"];
@@ -43,15 +48,33 @@ const ANGULOS = ["Frente", "Costas", "Lateral", "Detalhe", "Look completo"];
 
 /* As fileiras de carrossel: Destaques (todas as peças), uma por categoria e os favoritos */
 const slug = (s) => semAcento(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/* CATS = lista de categorias escolhida pela dona no painel (null = ainda não escolheu: usa as categorias das peças) */
+let CATS = null;
+const mesmaCat = (a, b) => semAcento(a).trim() === semAcento(b).trim();
+function catsLoja() {
+  const base = Array.isArray(CATS) ? CATS : PRODUTOS.filter((p) => !ehKids(p)).map((p) => p.cat);
+  const r = [];
+  base.forEach((c) => { if (!r.some((x) => mesmaCat(x, c))) r.push(c); });
+  return r;
+}
+/* só aparecem as categorias que têm ao menos uma peça */
+const catsComPeca = () => catsLoja().filter((c) => PRODUTOS.some((p) => !ehKids(p) && mesmaCat(p.cat, c)));
 function linhasLoja() {
-  const cats = [...new Set(PRODUTOS.map((p) => p.cat))];
-  return [{ id: "linha-destaques", titulo: "Destaques", mostra: () => true }]
-    .concat(cats.map((c) => ({ id: "linha-" + slug(c), titulo: c, mostra: (p) => p.cat === c })))
-    .concat([{ id: "linha-favoritos", titulo: "Seus favoritos", mostra: (p) => favs.includes(p.id) }]);
+  const ad = PRODUTOS.filter((p) => !ehKids(p));
+  return [{ id: "linha-destaques", titulo: "Destaques", itens: ad }]
+    .concat(catsComPeca().map((c) => ({ id: "linha-" + slug(c), titulo: c, itens: ad.filter((p) => mesmaCat(p.cat, c)) })))
+    .concat([{ id: "linha-favoritos", titulo: "Seus favoritos", itens: PRODUTOS.filter((p) => favs.includes(p.id)) }]);
+}
+/* seção "Moda infantil": uma fileira por categoria das peças infantis */
+function linhasKids() {
+  const ks = PRODUTOS.filter(ehKids), cats = [];
+  ks.forEach((p) => { if (!cats.some((c) => mesmaCat(c, p.cat))) cats.push(p.cat); });
+  const porCat = cats.map((c) => ({ id: "kids-" + slug(c), titulo: c, itens: ks.filter((p) => mesmaCat(p.cat, c)) }));
+  return cats.length > 1 ? [{ id: "kids-todas", titulo: "Todas as peças", itens: ks }].concat(porCat) : porCat;
 }
 const hexOk = (h) => /^#[0-9a-fA-F]{6}$/.test(h);
 /* garante que toda peça vinda do banco tem os campos que a loja usa */
-const norm = (p) => ({ ...p, preco: Number(p.preco) || 0, cat: String(p.cat || "Peças"),
+const norm = (p) => ({ ...p, linha: p.linha === "infantil" ? "infantil" : "fitness", preco: Number(p.preco) || 0, cat: String(p.cat || "Peças"),
   t: Array.isArray(p.t) && p.t.length ? p.t.map(String) : TAM,
   cores: Array.isArray(p.cores) ? p.cores : [], fotos: Array.isArray(p.fotos) ? p.fotos : [] });
 
@@ -158,15 +181,11 @@ function cardHTML(p) {
 }
 
 /* semEfeito = redesenha sem a animação de entrada e sem perder a posição dos carrosséis */
-function renderLinhas(semEfeito) {
-  if (!PRODUTOS.length) {
-    $("linhas").innerHTML = '<p class="vazio">' + (lojaPronta ? "Novidades chegando em breve." : "Carregando as peças…") + "</p>";
-    return;
-  }
+function desenharLinhas(el, defs, semEfeito) {
   const pos = {};
-  document.querySelectorAll(".linha").forEach((l) => { pos[l.id] = l.querySelector(".carrossel").scrollLeft; });
-  $("linhas").innerHTML = linhasLoja().map((l) => {
-    const itens = PRODUTOS.filter(l.mostra);
+  el.querySelectorAll(".linha").forEach((l) => { pos[l.id] = l.querySelector(".carrossel").scrollLeft; });
+  el.innerHTML = defs.map((l) => {
+    const itens = l.itens;
     if (!itens.length) return "";
     return `
     <div class="linha" id="${esc(l.id)}">
@@ -174,11 +193,24 @@ function renderLinhas(semEfeito) {
       <div class="carrossel">${itens.map(cardHTML).join("")}</div>
     </div>`;
   }).join("");
-  document.querySelectorAll(".linha").forEach((l) => {
+  el.querySelectorAll(".linha").forEach((l) => {
     const c = l.querySelector(".carrossel");
     ativarCarrossel(c);
     if (pos[l.id]) c.scrollLeft = pos[l.id];
   });
+}
+
+function renderLinhas(semEfeito) {
+  if (!PRODUTOS.length) {
+    $("linhas").innerHTML = '<p class="vazio">' + (lojaPronta ? "Novidades chegando em breve." : "Carregando as peças…") + "</p>";
+    $("infantil").hidden = $("linkInfantil").hidden = true;
+    $("linhasKids").innerHTML = "";
+    return;
+  }
+  desenharLinhas($("linhas"), linhasLoja(), semEfeito);
+  const k = linhasKids();
+  $("infantil").hidden = $("linkInfantil").hidden = !k.length;
+  desenharLinhas($("linhasKids"), k, semEfeito);
 }
 
 /* arrastar com o mouse no PC (no celular o dedo já arrasta sozinho) */
@@ -212,7 +244,7 @@ function ativarCarrossel(c) {
   c.addEventListener("pointercancel", soltar);
 }
 
-$("linhas").addEventListener("click", (e) => {
+const cliqueLinhas = (e) => {
   const car = e.target.closest(".carrossel");
   if (car && car.dataset.arrastou) return;
 
@@ -221,13 +253,16 @@ $("linhas").addEventListener("click", (e) => {
 
   const card = e.target.closest(".card");
   if (card) abrirProduto(card.dataset.id, null);
-});
-
-$("linhas").addEventListener("keydown", (e) => {
+};
+const teclaLinhas = (e) => {
   if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("card")) {
     e.preventDefault();
     abrirProduto(e.target.dataset.id, null);
   }
+};
+["linhas", "linhasKids"].forEach((id) => {
+  $(id).addEventListener("click", cliqueLinhas);
+  $(id).addEventListener("keydown", teclaLinhas);
 });
 
 /* ---------- Zoom da peça com setas de ângulos ---------- */
@@ -255,7 +290,7 @@ function abrirProduto(id, tamanho) {
   $("zPontos").innerHTML = pontos;
   $("zAnt").hidden = $("zProx").hidden = $("zPontos").hidden = zTotal < 2;
   irPara(0);
-  $("zCat").textContent = p.cat;
+  $("zCat").textContent = (ehKids(p) ? "Infantil · " : "") + p.cat;
   $("zNome").textContent = p.nome;
   const fav = favs.includes(p.id);
   $("zFav").setAttribute("aria-pressed", String(fav));
@@ -585,7 +620,7 @@ $("wppFlutuante").href = $("linkContato").href;
 
 /* ---------- Loja: mostra as peças e refaz tudo quando elas mudam ---------- */
 function renderCats() {
-  const cats = [...new Set(PRODUTOS.map((p) => p.cat))];
+  const cats = catsComPeca();
   $("categorias").hidden = !cats.length;
   $("cats").innerHTML = cats.map((c, i) =>
     `<a class="cat rev" href="#linha-${esc(slug(c))}" style="--d:${i * 80}ms"><span class="cat-arte" aria-hidden="true">CF</span><strong>${esc(c)}</strong></a>`).join("");
@@ -640,6 +675,10 @@ async function iniciarBanco() {
     db = FS.getFirestore(fbApp);
     const lista = await Promise.race([dbLerProdutos(), new Promise((_, r) => setTimeout(() => r(new Error("tempo")), 9000))]);
     bancoOk = true;
+    try {
+      const cfg = await FS.getDoc(FS.doc(db, "config", "loja"));
+      if (cfg.exists() && Array.isArray(cfg.data().categorias)) CATS = cfg.data().categorias.map(String);
+    } catch (e) {}
     if (lista.length) { TODOS = lista.map(norm).sort((x, y) => (x.ordem || 0) - (y.ordem || 0)); doBanco = true; }
   } catch (e) {}
   if (!doBanco) TODOS = PADRAO.map((p) => ({ ...p }));
@@ -653,12 +692,13 @@ async function dbLerProdutos() {
   return s.docs.map((d) => ({ ...d.data(), id: d.id }));
 }
 const paraBanco = (p) => {
-  const o = { nome: p.nome, cat: p.cat, preco: p.preco, t: p.t, cores: p.cores || [], fotos: p.fotos || [],
+  const o = { nome: p.nome, cat: p.cat, linha: p.linha === "infantil" ? "infantil" : "fitness", preco: p.preco, t: p.t, cores: p.cores || [], fotos: p.fotos || [],
     ativo: p.ativo !== false, ordem: p.ordem || Date.now(), cor: p.cor || "rosa" };
   if (p.angulos) o.angulos = p.angulos;
   return o;
 };
 async function dbSalvarProduto(p) { await FS.setDoc(FS.doc(db, "produtos", p.id), paraBanco(p)); }
+async function dbSalvarCats(lista) { await FS.setDoc(FS.doc(db, "config", "loja"), { categorias: lista }); }
 async function dbExcluirProduto(id) { await FS.deleteDoc(FS.doc(db, "produtos", id)); }
 async function dbCriarPedido(d) {
   const r = await FS.addDoc(FS.collection(db, "pedidos"), { ...d, criado: FS.serverTimestamp() });
@@ -795,7 +835,9 @@ function abrirAdmin() {
 function admRender() {
   $("abaProdutos").setAttribute("aria-selected", String(adm.aba === "produtos"));
   $("abaPedidos").setAttribute("aria-selected", String(adm.aba === "pedidos"));
+  $("abaCategorias").setAttribute("aria-selected", String(adm.aba === "categorias"));
   if (!souAdmin) { admEl.innerHTML = '<p class="aviso">Acesso restrito à dona da loja.</p>'; return; }
+  if (adm.aba === "categorias") { admEl.innerHTML = admCatsHTML(); return; }
   if (adm.aba === "pedidos") return;
   admEl.innerHTML = adm.ed ? admFormHTML() : admListaHTML();
 }
@@ -810,19 +852,54 @@ function admListaHTML() {
   return '<div class="adm-topo"><button type="button" class="btn" data-novo>Nova peça</button></div><ul class="adm-lista">' +
     TODOS.map((p) => `<li class="adm-item" data-id="${esc(p.id)}">
       <span class="foto c-${corDe(p)} adm-foto" aria-hidden="true">${fotoHTML(p, 0, false)}</span>
-      <span class="adm-nome"><strong>${esc(p.nome)}</strong><small>${esc(p.cat)}${p.ativo === false ? " · oculta" : ""}</small></span>
+      <span class="adm-nome"><strong>${esc(p.nome)}</strong><small>${esc(p.cat)}${ehKids(p) ? " · infantil" : ""}${p.ativo === false ? " · oculta" : ""}</small></span>
       <span class="adm-preco"><input type="number" min="0" step="0.01" inputmode="decimal" value="${esc(p.preco)}" aria-label="Preço de ${esc(p.nome)}" data-preco><button type="button" class="btn btn-claro" data-salvarpreco>Salvar preço</button></span>
       <span class="adm-acoes"><button type="button" class="btn-link" data-editar>Editar</button><button type="button" class="btn-link" data-excluir>Excluir</button></span>
     </li>`).join("") + "</ul>";
 }
 
+function admCatsHTML() {
+  const l = catsLoja();
+  return '<p class="aviso">Estas são as seções de "Compre por categoria" da moda fitness. Cada seção aparece na loja quando tem ao menos uma peça. A moda infantil tem uma seção própria (escolha "Moda infantil feminina" ao cadastrar a peça).</p>' +
+    '<div class="adm-linha"><input type="text" id="admNovaCat" maxlength="30" placeholder="Nova categoria" aria-label="Nova categoria"><button type="button" class="btn btn-claro" data-catadd>Adicionar</button></div>' +
+    (l.length ? '<ul class="adm-lista adm-cats">' + l.map((c, i) => {
+      const n = TODOS.filter((p) => !ehKids(p) && mesmaCat(p.cat, c)).length;
+      return `<li class="adm-cat"><span class="adm-nome"><strong>${esc(c)}</strong><small>${n} ${n === 1 ? "peça" : "peças"}</small></span>
+        <span class="adm-acoes"><button type="button" class="btn-link" data-catup="${i}" aria-label="Subir ${esc(c)}" ${i === 0 ? "disabled" : ""}>&uarr;</button><button type="button" class="btn-link" data-catdown="${i}" aria-label="Descer ${esc(c)}" ${i === l.length - 1 ? "disabled" : ""}>&darr;</button><button type="button" class="btn-link" data-catrm="${i}">Remover</button></span></li>`;
+    }).join("") + "</ul>" : '<p class="busca-vazio">Nenhuma categoria. Adicione a primeira.</p>');
+}
+
+async function admSalvarCats(lista, msg) {
+  try {
+    if (!db) throw new Error("sem banco");
+    await dbSalvarCats(lista);
+    CATS = lista;
+    aplicarProdutos(true);
+    admRender();
+    admAviso(msg);
+  } catch (err) { admAviso("Não foi possível salvar. Confira sua conexão e se as regras novas do banco de dados foram publicadas."); }
+}
+
+function admCatAdd() {
+  const v = $("admNovaCat").value.trim().replace(/\s+/g, " ");
+  if (v.length < 2) return admAviso("Digite o nome da categoria.");
+  const l = catsLoja();
+  if (l.some((c) => mesmaCat(c, v))) return admAviso("Esta categoria já existe.");
+  if (l.length >= 12) return admAviso("Limite de 12 categorias.");
+  admSalvarCats(l.concat(v), "Categoria adicionada.");
+}
+
 function admFormHTML() {
   const e = adm.ed;
-  const cats = [...new Set(["Conjuntos", "Blusas", "Shorts"].concat(TODOS.map((p) => p.cat)))];
+  const kids = e.linha === "infantil";
+  const todas = kids ? TODOS.filter(ehKids).map((p) => p.cat) : catsLoja().concat(TODOS.filter((p) => !ehKids(p)).map((p) => p.cat));
+  const cats = [...new Set(todas.length ? todas : kids ? ["Vestidos", "Conjuntos", "Macacões"] : ["Conjuntos", "Blusas", "Shorts"])];
   const tams = [...new Set(TAM.concat(e.t))];
   return `<form id="admForm" class="adm-form" novalidate>
     <label for="admNome">Nome da peça</label>
     <input id="admNome" type="text" maxlength="80" value="${esc(e.nome)}" data-f="nome">
+    <label for="admLinha">Seção da loja</label>
+    <select id="admLinha" data-f="linha"><option value="fitness" ${kids ? "" : "selected"}>Moda fitness</option><option value="infantil" ${kids ? "selected" : ""}>Moda infantil feminina</option></select>
     <label for="admCat">Categoria</label>
     <input id="admCat" type="text" maxlength="30" list="admCats" value="${esc(e.cat)}" data-f="cat">
     <datalist id="admCats">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
@@ -873,7 +950,7 @@ async function admSalvar() {
   const nomes = e.cores.map((c) => c.nome.trim().toLowerCase());
   if (nomes.some((n) => !n) || new Set(nomes).size !== nomes.length) return admAviso("Dê um nome diferente para cada cor.");
   if (e.fotos.join("").length > 900000) return admAviso("As fotos ficaram pesadas. Remova algumas.");
-  const p = { id: e.id || "p" + Date.now().toString(36), nome: nome, cat: cat, preco: Math.round(preco * 100) / 100, t: e.t,
+  const p = { id: e.id || "p" + Date.now().toString(36), nome: nome, cat: cat, linha: e.linha === "infantil" ? "infantil" : "fitness", preco: Math.round(preco * 100) / 100, t: e.t,
     cores: e.cores.map((c) => ({ nome: c.nome.trim(), hex: c.hex })), fotos: e.fotos, ativo: e.ativo,
     ordem: e.ordem || Date.now(), cor: e.cor || "rosa" };
   if (e.angulos && JSON.stringify(e.fotos) === e.fotosOrig) p.angulos = e.angulos;
@@ -881,6 +958,10 @@ async function admSalvar() {
   btn.disabled = true;
   try {
     await dbSalvarProduto(p);
+    /* categoria nova (ou trocada) entra sozinha em "Compre por categoria" */
+    if (Array.isArray(CATS) && p.linha !== "infantil" && CATS.length < 12 && (e.catOrig === undefined || !mesmaCat(e.catOrig, cat)) && !CATS.some((c) => mesmaCat(c, cat))) {
+      try { const nl = CATS.concat(cat); await dbSalvarCats(nl); CATS = nl; } catch (x) {}
+    }
     if (!doBanco) TODOS = [];
     const i = TODOS.findIndex((x) => x.id === p.id);
     if (i >= 0) TODOS[i] = p; else TODOS.push(p);
@@ -913,6 +994,7 @@ async function admCarregarPedidos() {
 $("linkPainel").addEventListener("click", (e) => { e.preventDefault(); fecharMenu(); abrirAdmin(); });
 $("fecharAdmin").addEventListener("click", () => dlgAdmin.close());
 $("abaProdutos").addEventListener("click", () => { adm.aba = "produtos"; adm.ed = null; admAviso(""); admRender(); });
+$("abaCategorias").addEventListener("click", () => { adm.aba = "categorias"; adm.ed = null; admAviso(""); admRender(); });
 $("abaPedidos").addEventListener("click", () => { adm.aba = "pedidos"; adm.ed = null; admAviso(""); admRender(); admCarregarPedidos(); });
 
 admEl.addEventListener("input", (e) => {
@@ -927,6 +1009,7 @@ admEl.addEventListener("input", (e) => {
 
 admEl.addEventListener("change", async (e) => {
   const t = e.target;
+  if (t.dataset.f === "linha" && adm.ed) { adm.ed.linha = t.value; return admRender(); }
   if (t.dataset.status !== undefined) {
     try { await dbStatusPedido(t.closest("[data-id]").dataset.id, t.value); admAviso("Situação do pedido atualizada."); }
     catch (err) { admAviso("Não foi possível atualizar o pedido."); }
@@ -941,6 +1024,10 @@ admEl.addEventListener("change", async (e) => {
   }
 });
 
+admEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "admNovaCat") { e.preventDefault(); admCatAdd(); }
+});
+
 admEl.addEventListener("submit", (e) => { e.preventDefault(); if (adm.ed) admSalvar(); });
 
 admEl.addEventListener("click", async (e) => {
@@ -949,9 +1036,23 @@ admEl.addEventListener("click", async (e) => {
   const d = b.dataset, li = b.closest("[data-id]"), ed = adm.ed;
   const p = li ? TODOS.find((x) => x.id === li.dataset.id) : null;
   admAviso("");
-  if (d.novo !== undefined) { adm.ed = { id: null, nome: "", cat: "", preco: "", t: ["PP", "P", "M", "G", "GG"], cores: [], fotos: [], ativo: true }; return admRender(); }
+  if (d.catadd !== undefined) return admCatAdd();
+  if (d.catup !== undefined || d.catdown !== undefined) {
+    const l = catsLoja(), i = +(d.catup !== undefined ? d.catup : d.catdown), k = d.catup !== undefined ? i - 1 : i + 1;
+    if (!l[i] || !l[k]) return;
+    [l[i], l[k]] = [l[k], l[i]];
+    return admSalvarCats(l, "Ordem atualizada.");
+  }
+  if (d.catrm !== undefined) {
+    const l = catsLoja(), c = l[+d.catrm];
+    if (c === undefined) return;
+    const n = TODOS.filter((p) => !ehKids(p) && mesmaCat(p.cat, c)).length;
+    if (!confirm("Remover a seção \"" + c + "\"?" + (n ? " As " + n + " peça(s) continuam na loja, em Destaques." : ""))) return;
+    return admSalvarCats(l.filter((_, i) => i !== +d.catrm), "Categoria removida.");
+  }
+  if (d.novo !== undefined) { adm.ed = { id: null, nome: "", cat: "", linha: "fitness", preco: "", t: ["PP", "P", "M", "G", "GG"], cores: [], fotos: [], ativo: true }; return admRender(); }
   if (d.editar !== undefined && p) {
-    adm.ed = { ...JSON.parse(JSON.stringify(p)), preco: String(p.preco), fotosOrig: JSON.stringify(p.fotos || []) };
+    adm.ed = { ...JSON.parse(JSON.stringify(p)), preco: String(p.preco), fotosOrig: JSON.stringify(p.fotos || []), catOrig: p.cat };
     adm.ed.cores = adm.ed.cores || [];
     adm.ed.fotos = adm.ed.fotos || [];
     adm.ed.ativo = p.ativo !== false;
