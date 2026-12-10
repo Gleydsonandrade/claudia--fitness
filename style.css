@@ -90,8 +90,11 @@ h1 em,h2 em{font-style:italic;font-weight:500}
 .cat strong{font-size:1.05rem;text-align:center}
 
 .produtos{padding-top:clamp(36px,5vw,64px)}
-.sobre,.contato{max-width:none;padding-left:max(clamp(16px,4vw,48px),calc((100% - 1184px) / 2));padding-right:max(clamp(16px,4vw,48px),calc((100% - 1184px) / 2))}
+.sobre,.contato,.infantil{max-width:none;padding-left:max(clamp(16px,4vw,48px),calc((100% - 1184px) / 2));padding-right:max(clamp(16px,4vw,48px),calc((100% - 1184px) / 2))}
 .sobre{background:var(--bege-cl)}
+.infantil{background:var(--rosa);margin-top:clamp(44px,6vw,88px)}
+.infantil h2{margin-bottom:8px}
+.infantil-sub{max-width:56ch;margin-bottom:20px;color:var(--cinza);font-size:1.05rem}
 .contato{background:var(--branco)}
 .sobre p,.contato p{max-width:62ch;margin-bottom:24px;color:var(--cinza);font-size:1.05rem}
 
@@ -273,6 +276,7 @@ form .btn{margin-top:14px}
 .adm-acoes{grid-column:1/-1;display:flex;gap:16px}
 .adm-acoes .btn-link{margin-top:0}
 .adm-form{gap:8px}
+.adm-form select{width:100%;padding:12px 14px;border:1px solid var(--linha);border-radius:12px;font:inherit;background:var(--branco);color:var(--texto)}
 .adm-linha{display:flex;gap:8px;align-items:center}
 .adm-linha input{flex:1;min-width:0}
 .adm-cor{display:flex;gap:8px;align-items:center}
@@ -288,6 +292,12 @@ form .btn{margin-top:14px}
 .adm-check{display:flex;align-items:center;gap:8px;font-weight:400}
 .adm-check input{width:18px;height:18px}
 .adm-fim{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.abas.tres{grid-template-columns:repeat(3,1fr)}
+.adm-cats{margin-top:12px}
+.adm-cat{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:var(--branco);border:1px solid var(--linha);border-radius:14px}
+.adm-cat .adm-acoes{display:flex;align-items:center;gap:6px}
+.adm-cat .btn-link{margin-top:0;min-width:32px;min-height:32px}
+.adm-cat .btn-link:disabled{opacity:.3;cursor:default;text-decoration:none}
 .adm-ped{display:grid;gap:4px;padding:12px;background:var(--branco);border:1px solid var(--linha);border-radius:14px;font-size:.92rem}
 .adm-ped ul{list-style:none;color:var(--cinza)}
 .adm-ped select{font:inherit;padding:6px 10px;border:1px solid var(--linha);border-radius:10px;background:var(--branco);color:var(--texto);margin-left:8px}
